@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="orient-check: FDM 3D printing pre-print orientation checker. Runs entirely in your browser.">
+<title>orient-check · 출력 전 방향 검사기</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNyIgZmlsbD0iIzBmMTUyMiIvPjxwYXRoIGQ9Ik0xNiA1bDkuNSA1LjN2MTAuNEwxNiAyN2wtOS41LTYuM1YxMC4zeiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNGZkN2EwIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNNi41IDEwLjNMMTYgMTUuNmw5LjUtNS4zTTE2IDE1LjZWMjciIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzRmZDdhMCIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+">
+<link data-trunk rel="css" href="style.css">
+<link data-trunk rel="rust" data-wasm-opt="z">
+</head>
+<body class="empty">
+<div id="app">
+  <canvas id="gl" tabindex="0" aria-label="3D view"></canvas>
+
+  <header id="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5l9.5 5.3v10.4L16 27l-9.5-6.3V10.3z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M6.5 10.3L16 15.6l9.5-5.3M16 15.6V27" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+      <b>orient-check</b>
+      <span class="brand-sub" data-i18n="brand.sub"></span>
+    </div>
+    <div class="actions">
+      <button id="btn-open" class="btn" data-i18n="btn.open"></button>
+      <div class="menu-wrap">
+        <button id="btn-samples" class="btn" aria-haspopup="true" aria-expanded="false" data-i18n="btn.samples"></button>
+        <div id="menu-samples" class="menu" role="menu" hidden>
+          <button role="menuitem" data-sample="cube" data-i18n="sample.cube"></button>
+          <button role="menuitem" data-sample="rod" data-i18n="sample.rod"></button>
+          <button role="menuitem" data-sample="plate" data-i18n="sample.plate"></button>
+          <button role="menuitem" data-sample="wall" data-i18n="sample.wall"></button>
+          <button role="menuitem" data-sample="r28" data-i18n="sample.r28"></button>
+          <button role="menuitem" data-sample="bracket" data-i18n="sample.bracket"></button>
+        </div>
+      </div>
+      <button id="btn-png" class="btn" data-i18n="btn.png" disabled></button>
+      <button id="btn-lang" class="btn" data-i18n-title="btn.lang">EN</button>
+    </div>
+  </header>
+
+  <section id="drop" aria-live="polite">
+    <div class="drop-card">
+      <div class="drop-icon" aria-hidden="true">↓</div>
+      <h1 data-i18n="drop.title"></h1>
+      <p class="drop-sub" data-i18n="drop.sub"></p>
+      <div class="drop-actions"><button id="btn-open2" class="btn primary" data-i18n="btn.open"></button></div>
+      <p class="drop-or" data-i18n="drop.samples"></p>
+      <div class="chips">
+        <button class="chip" data-sample="cube" data-i18n="sample.cube"></button>
+        <button class="chip" data-sample="rod" data-i18n="sample.rod"></button>
+        <button class="chip" data-sample="plate" data-i18n="sample.plate"></button>
+        <button class="chip" data-sample="wall" data-i18n="sample.wall"></button>
+        <button class="chip" data-sample="r28" data-i18n="sample.r28"></button>
+        <button class="chip" data-sample="bracket" data-i18n="sample.bracket"></button>
+      </div>
+      <p class="privacy" data-i18n="drop.privacy"></p>
+    </div>
+  </section>
+
+  <div id="hud">
+    <div id="hud-info"></div>
+    <div id="legend">
+      <button class="lg lg-contact on" data-ov="1" data-i18n-title="ov.contact.tip"><i></i><span data-i18n="ov.contact"></span></button>
+      <button class="lg lg-overhang on" data-ov="2" data-i18n-title="ov.overhang.tip"><i></i><span data-i18n="ov.overhang"></span></button>
+      <button class="lg lg-thin on" data-ov="4" data-i18n-title="ov.thin.tip"><i></i><span data-i18n="ov.thin"></span></button>
+      <span id="grid-note"></span>
+    </div>
+    <div id="pickhint" hidden data-i18n="pick.hint"></div>
+  </div>
+
+  <aside id="panel" class="collapsed">
+    <button id="sheet-handle" class="handle" data-i18n-title="sheet.toggle"><span></span></button>
+    <section id="verdict" class="lvl-none">
+      <div class="v-top"><span class="v-label" data-i18n="verdict.label"></span><span class="v-model" id="v-name"></span></div>
+      <div class="v-big"><span class="v-icon" id="v-icon" aria-hidden="true"></span><span id="v-level"></span></div>
+      <p class="v-reason" id="v-reason"></p>
+      <p class="v-fix" id="v-fix"></p>
+      <button id="v-apply" class="btn primary small" hidden></button>
+    </section>
+    <nav class="tabs" role="tablist">
+      <button class="tab on" data-tab="result" role="tab" data-i18n="tab.result"></button>
+      <button class="tab" data-tab="orient" role="tab" data-i18n="tab.orient"></button>
+      <button class="tab" data-tab="settings" role="tab" data-i18n="tab.settings"></button>
+    </nav>
+    <div class="scroll">
+      <section class="pane on" id="pane-result">
+        <div id="stats"></div>
+        <p class="note" data-i18n="note.heuristic"></p>
+      </section>
+
+      <section class="pane" id="pane-orient">
+        <h3 data-i18n="orient.recs"></h3>
+        <div id="search-bar" hidden><i></i><span id="search-text"></span></div>
+        <div id="recs"></div>
+        <h3 data-i18n="orient.rotate"></h3>
+        <div class="rot-grid">
+          <button class="btn rot" data-rot="x-">X −90°</button><button class="btn rot" data-rot="x+">X +90°</button>
+          <button class="btn rot" data-rot="y-">Y −90°</button><button class="btn rot" data-rot="y+">Y +90°</button>
+          <button class="btn rot" data-rot="z-">Z −90°</button><button class="btn rot" data-rot="z+">Z +90°</button>
+        </div>
+        <h3 data-i18n="orient.fine"></h3>
+        <div class="slider"><label for="rng-x">X</label><input id="rng-x" type="range" min="-45" max="45" step="0.5" value="0"><output id="out-x">0°</output></div>
+        <div class="slider"><label for="rng-y">Y</label><input id="rng-y" type="range" min="-45" max="45" step="0.5" value="0"><output id="out-y">0°</output></div>
+        <div class="slider"><label for="rng-z">Z</label><input id="rng-z" type="range" min="-45" max="45" step="0.5" value="0"><output id="out-z">0°</output></div>
+        <div class="row">
+          <button id="btn-pick" class="btn" data-i18n="orient.pick"></button>
+          <button id="btn-reset" class="btn" data-i18n="orient.reset"></button>
+        </div>
+        <h3 data-i18n="orient.compare"></h3>
+        <div class="row">
+          <button id="btn-pin" class="btn" data-i18n="cmp.pin"></button>
+          <button id="btn-apply-a" class="btn" data-i18n="cmp.apply" hidden></button>
+          <button id="btn-unpin" class="btn" data-i18n="cmp.unpin" hidden></button>
+        </div>
+        <div id="compare"></div>
+      </section>
+
+      <section class="pane" id="pane-settings">
+        <h3 data-i18n="set.nozzle"></h3>
+        <div class="seg" id="seg-nozzle">
+          <button data-nozzle="0.2">0.2 mm</button>
+          <button data-nozzle="0.4" class="on">0.4 mm</button>
+          <button data-nozzle="0.6">0.6 mm</button>
+        </div>
+        <h3 data-i18n="set.tol"></h3>
+        <div class="slider wide"><input id="rng-tol" type="range" min="0.01" max="0.3" step="0.01" value="0.05"><output id="out-tol">0.05 mm</output></div>
+        <h3 data-i18n="set.overhang"></h3>
+        <div class="slider wide"><input id="rng-oh" type="range" min="20" max="70" step="1" value="45"><output id="out-oh">45°</output></div>
+        <div class="row"><button id="btn-fit" class="btn" data-i18n="set.fit"></button></div>
+        <h3 data-i18n="set.about.title"></h3>
+        <p class="note" data-i18n="set.about.text"></p>
+      </section>
+    </div>
+  </aside>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="dragmsg" aria-hidden="true" data-i18n="drop.release"></div>
+</div>
+<input id="file" type="file" accept=".stl,.3mf" hidden>
+</body>
+</html>

@@ -1,0 +1,9 @@
+/target
+/dist
+.Trunk
+*.log
+.scratch/
+CLAUDE.md
+TASK*.md
+BAELZ_TASK.md
+shots/
